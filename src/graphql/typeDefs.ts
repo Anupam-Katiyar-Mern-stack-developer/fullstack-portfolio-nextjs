@@ -130,12 +130,14 @@ export const typeDefs = /* GraphQL */ `
     upsertProfile(input: ProfileInput!): Profile!
 
     createExperience(input: ExperienceInput!): Experience!
+    updateExperience(id: ID!, input: ExperienceInput!): Experience!
     deleteExperience(id: ID!): Boolean!
 
     createProject(input: ProjectInput!): Project!
-    deleteProject(id: ID!): Boolean!
+    updateProject(id: ID!, input: ProjectInput!): Project!Boolean!
 
     createEducation(input: EducationInput!): Education!
+    updateEducation(id: ID!, input: EducationInput!): Education!
     deleteEducation(id: ID!): Boolean!
 
     sendContactMessage(input: ContactInput!): ContactMessage!
