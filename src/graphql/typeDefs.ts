@@ -137,6 +137,7 @@ export const typeDefs = /* GraphQL */ `
     updateProject(id: ID!, input: ProjectInput!): Project!Boolean!
 
     createEducation(input: EducationInput!): Education!
+    updateEducation(id: ID!, input: EducationInput!): Education!
     deleteEducation(id: ID!): Boolean!
 
     sendContactMessage(input: ContactInput!): ContactMessage!

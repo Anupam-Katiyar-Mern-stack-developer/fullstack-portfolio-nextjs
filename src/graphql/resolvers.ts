@@ -66,6 +66,39 @@ function normalizeProjectInput(input: ProjectInputArgs) {
   };
 }
 
+interface EducationInputArgs {
+  degree: string;
+  institution: string;
+  location?: string | null;
+  startYear: string;
+  endYear: string;
+  score?: string | null;
+  order?: number | null;
+}
+
+function normalizeEducationInput(input: EducationInputArgs) {
+  const degree = input.degree.trim();
+  const institution = input.institution.trim();
+  const startYear = input.startYear.trim();
+  const endYear = input.endYear.trim();
+
+  if (!degree || !institution || !startYear || !endYear) {
+    throw new Error(
+      "Degree, institution, start year, and end year are required"
+    );
+  }
+
+  return {
+    degree,
+    institution,
+    location: input.location?.trim() || null,
+    startYear,
+    endYear,
+    score: input.score?.trim() || null,
+    order: typeof input.order === "number" ? Math.max(0, input.order) : 0,
+  };
+}
+
 export const resolvers = {
   Query: {
     profile: async () => prisma.profile.findFirst(),
@@ -248,17 +281,44 @@ export const resolvers = {
       return true;
     },
 
-    createEducation: async (_: unknown, { input }: { input: any }) => {
+    createEducation: async (
+      _: unknown,
+      { input }: { input: EducationInputArgs }
+    ) => {
       await requireAdmin();
-      const result = await prisma.education.create({ data: input });
+      const data = normalizeEducationInput(input);
+      const result = await prisma.education.create({ data });
+
       revalidatePath("/");
+      revalidatePath("/admin");
+      revalidatePath("/admin/education");
+      return result;
+    },
+
+    updateEducation: async (
+      _: unknown,
+      { id, input }: { id: string; input: EducationInputArgs }
+    ) => {
+      await requireAdmin();
+      const data = normalizeEducationInput(input);
+      const result = await prisma.education.update({
+        where: { id },
+        data,
+      });
+
+      revalidatePath("/");
+      revalidatePath("/admin");
+      revalidatePath("/admin/education");
       return result;
     },
 
     deleteEducation: async (_: unknown, { id }: { id: string }) => {
       await requireAdmin();
       await prisma.education.delete({ where: { id } });
+
       revalidatePath("/");
+      revalidatePath("/admin");
+      revalidatePath("/admin/education");
       return true;
     },
 

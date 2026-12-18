@@ -39,3 +39,14 @@ export interface ProjectData {
   featured: boolean;
   order: number;
 }
+
+export interface EducationData {
+  id: string;
+  degree: string;
+  institution: string;
+  location: string | null;
+  startYear: string;
+  endYear: string;
+  score: string | null;
+  order: number;
+}
