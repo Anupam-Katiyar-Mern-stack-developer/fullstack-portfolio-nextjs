@@ -50,7 +50,10 @@ export default function ProfileForm({
   initialData: ProfileData | null;
 }) {
   const router = useRouter();
-  const isEditing = Boolean(initialData?.id);
+  const [profileId, setProfileId] = useState<string | null>(
+    initialData?.id ?? null
+  );
+  const isEditing = Boolean(profileId);
 
   const [form, setForm] = useState({
     fullName: initialData?.fullName ?? "",
@@ -70,6 +73,9 @@ export default function ProfileForm({
   const [uploadingField, setUploadingField] = useState<
     "avatarUrl" | "resumeUrl" | null
   >(null);
+  const [deletingField, setDeletingField] = useState<
+    "avatarUrl" | "resumeUrl" | null
+  >(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{
     type: "success" | "error";
@@ -79,6 +85,12 @@ export default function ProfileForm({
   const isUploading = uploadingField !== null;
   const uploadingAvatar = uploadingField === "avatarUrl";
   const uploadingResume = uploadingField === "resumeUrl";
+
+  const isDeleting = deletingField !== null;
+  const deletingAvatar = deletingField === "avatarUrl";
+  const deletingResume = deletingField === "resumeUrl";
+
+  const isBusy = saving || isUploading || isDeleting;
 
   const parsedSkills = form.skillsText
     .split(",")
@@ -122,7 +134,9 @@ export default function ProfileForm({
       const rawText = await res.text();
       let data: Record<string, unknown> | null = null;
       try {
-        data = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+        data = rawText
+          ? (JSON.parse(rawText) as Record<string, unknown>)
+          : null;
       } catch {
         data = null;
       }
@@ -135,7 +149,6 @@ export default function ProfileForm({
         throw new Error(errMsg);
       }
 
-      // Alag-alag response key names handle karne ke liye
       const nested =
         data && typeof data.data === "object" && data.data !== null
           ? (data.data as Record<string, unknown>)
@@ -180,6 +193,87 @@ export default function ProfileForm({
     }
   }
 
+  async function handleRemoveFile(field: "avatarUrl" | "resumeUrl") {
+    const currentUrl = form[field].trim();
+    if (!currentUrl) return;
+
+    const label = field === "avatarUrl" ? "Photo" : "Resume PDF";
+    setDeletingField(field);
+    setStatus(null);
+
+    try {
+      const params = new URLSearchParams({
+        field,
+        url: currentUrl,
+      });
+      if (profileId) {
+        params.set("profileId", profileId);
+      }
+
+      const res = await fetch(`/api/upload?${params.toString()}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+
+      const rawText = await res.text();
+      let data: {
+        success?: boolean;
+        dbCleared?: boolean;
+        storageDeleted?: boolean;
+        warning?: string | null;
+        error?: string;
+      } | null = null;
+
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok) {
+        throw new Error(
+          data?.error || rawText || `${label} delete fail hua (HTTP ${res.status})`
+        );
+      }
+
+      // Server se OK milne par UI field clear karo
+      setForm((prev) => ({ ...prev, [field]: "" }));
+
+      if (data?.warning) {
+        setStatus({ type: "error", msg: data.warning });
+      } else if (data?.storageDeleted && data?.dbCleared) {
+        setStatus({
+          type: "success",
+          msg: `${label} DB aur Supabase bucket dono se delete ho gayi!`,
+        });
+      } else if (data?.storageDeleted) {
+        setStatus({
+          type: "success",
+          msg: `${label} Supabase bucket se delete ho gayi!`,
+        });
+      } else if (data?.dbCleared) {
+        setStatus({
+          type: "success",
+          msg: `${label} DB se clear ho gayi!`,
+        });
+      } else {
+        setStatus({
+          type: "success",
+          msg: `${label} remove ho gayi!`,
+        });
+      }
+
+      router.refresh();
+    } catch (err: unknown) {
+      setStatus({
+        type: "error",
+        msg: err instanceof Error ? err.message : `${label} delete failed`,
+      });
+    } finally {
+      setDeletingField(null);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -209,6 +303,10 @@ export default function ProfileForm({
         { input }
       );
       const saved = data?.upsertProfile;
+
+      if (saved?.id) {
+        setProfileId(saved.id);
+      }
 
       setForm((prev) => ({
         ...prev,
@@ -408,7 +506,7 @@ export default function ProfileForm({
             Profile Photo & Resume
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Upload karte hi neeche box me Supabase URL aa jayega — uske baad Save/Update dabao.
+            Upload karte hi URL box me aa jayega — save karne ke liye Update dabao. Cancel (×) dabane par DB aur Supabase dono se delete hoga.
           </p>
         </div>
 
@@ -432,13 +530,16 @@ export default function ProfileForm({
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      setForm((prev) => ({ ...prev, avatarUrl: "" }))
-                    }
-                    title="Remove photo"
-                    className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200 shadow-sm flex items-center justify-center transition cursor-pointer"
+                    disabled={isBusy}
+                    onClick={() => handleRemoveFile("avatarUrl")}
+                    title="Delete photo from DB & Supabase"
+                    className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200 shadow-sm flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    {deletingAvatar ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <X className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </div>
               ) : (
@@ -450,7 +551,7 @@ export default function ProfileForm({
               <div className="space-y-1.5">
                 <label
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                    isUploading
+                    isBusy
                       ? "bg-slate-100 text-slate-400 pointer-events-none"
                       : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
                   }`}
@@ -469,7 +570,7 @@ export default function ProfileForm({
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/avif"
                     className="hidden"
-                    disabled={isUploading}
+                    disabled={isBusy}
                     onChange={(e) => handleFileUpload(e, "avatarUrl", "profile")}
                   />
                 </label>
@@ -504,7 +605,7 @@ export default function ProfileForm({
                 <div className="flex items-center gap-3 flex-wrap">
                   <label
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                      isUploading
+                      isBusy
                         ? "bg-slate-100 text-slate-400 pointer-events-none"
                         : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
                     }`}
@@ -523,7 +624,7 @@ export default function ProfileForm({
                       type="file"
                       accept="application/pdf"
                       className="hidden"
-                      disabled={isUploading}
+                      disabled={isBusy}
                       onChange={(e) => handleFileUpload(e, "resumeUrl", "resume")}
                     />
                   </label>
@@ -541,13 +642,16 @@ export default function ProfileForm({
                       </a>
                       <button
                         type="button"
-                        onClick={() =>
-                          setForm((prev) => ({ ...prev, resumeUrl: "" }))
-                        }
-                        title="Remove PDF"
-                        className="text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                        disabled={isBusy}
+                        onClick={() => handleRemoveFile("resumeUrl")}
+                        title="Delete PDF from DB & Supabase"
+                        className="text-slate-400 hover:text-rose-600 transition cursor-pointer disabled:opacity-50"
                       >
-                        <X className="w-4 h-4" />
+                        {deletingResume ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <X className="w-4 h-4" />
+                        )}
                       </button>
                     </>
                   )}
@@ -621,7 +725,7 @@ export default function ProfileForm({
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={saving || isUploading}
+          disabled={isBusy}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 active:scale-[0.99] transition shadow-sm shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
         >
           {saving ? (
@@ -639,6 +743,11 @@ export default function ProfileForm({
         {isUploading && (
           <span className="text-xs text-slate-500">
             Wait, file upload complete hone do...
+          </span>
+        )}
+        {isDeleting && (
+          <span className="text-xs text-slate-500">
+            Wait, file DB aur Supabase se delete ho rahi hai...
           </span>
         )}
       </div>
