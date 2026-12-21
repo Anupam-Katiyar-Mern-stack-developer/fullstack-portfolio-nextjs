@@ -41,6 +41,13 @@ export async function generateMetadata(): Promise<Metadata> {
   const skills = dbProfile?.skills?.slice(0, 12) ?? [];
 
   return {
+    icons: avatarUrl
+      ? {
+        icon: [{ url: avatarUrl }],
+        shortcut: [avatarUrl],
+        apple: [{ url: avatarUrl }],
+      }
+      : undefined,
     metadataBase: new URL(SITE_URL),
     title,
     description,
