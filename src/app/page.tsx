@@ -17,6 +17,85 @@ import Footer from "@/components/portfolio/Footer";
 
 export const dynamic = "force-dynamic";
 
+import type { Metadata } from "next";
+
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
+).replace(/\/+$/, "");
+
+export async function generateMetadata(): Promise<Metadata> {
+  let dbProfile = null;
+  try {
+    dbProfile = await prisma.profile.findFirst();
+  } catch (err) {
+    console.error("[metadata] profile fetch failed:", err);
+  }
+
+  const name = dbProfile?.fullName?.trim() || "Anupam Katiyar";
+  const headline = dbProfile?.headline?.trim() || "Full-Stack Developer";
+  const description =
+    dbProfile?.subHeadline?.trim() ||
+    "Full-stack web applications built with Next.js, TypeScript, GraphQL, and PostgreSQL.";
+  const avatarUrl = dbProfile?.avatarUrl?.trim() || undefined;
+  const title = `${name} — ${headline}`;
+  const skills = dbProfile?.skills?.slice(0, 12) ?? [];
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title,
+    description,
+    keywords: [
+      name,
+      `${name} portfolio`,
+      headline,
+      "Full-Stack Developer India",
+      ...skills,
+    ],
+    authors: [{ name }],
+    creator: name,
+    alternates: {
+      canonical: "/",
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
+    },
+    openGraph: {
+      type: "profile",
+      locale: "en_IN",
+      url: SITE_URL,
+      siteName: `${name} — Portfolio`,
+      title,
+      description,
+      images: avatarUrl
+        ? [
+          {
+            url: avatarUrl,
+            width: 800,
+            height: 800,
+            alt: `${name} — ${headline}`,
+          },
+        ]
+        : [],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: avatarUrl ? [avatarUrl] : [],
+    },
+    verification: process.env.GOOGLE_SITE_VERIFICATION
+      ? { google: process.env.GOOGLE_SITE_VERIFICATION }
+      : undefined,
+  };
+}
+
 const FALLBACK_PROFILE: ProfileData = {
   fullName: "Your Name",
   headline: "Full-Stack Developer",
