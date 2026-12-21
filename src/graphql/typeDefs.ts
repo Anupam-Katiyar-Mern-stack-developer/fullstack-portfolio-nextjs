@@ -134,7 +134,8 @@ export const typeDefs = /* GraphQL */ `
     deleteExperience(id: ID!): Boolean!
 
     createProject(input: ProjectInput!): Project!
-    updateProject(id: ID!, input: ProjectInput!): Project!Boolean!
+    updateProject(id: ID!, input: ProjectInput!): Project!
+    deleteProject(id: ID!): Boolean!
 
     createEducation(input: EducationInput!): Education!
     updateEducation(id: ID!, input: EducationInput!): Education!
@@ -142,6 +143,6 @@ export const typeDefs = /* GraphQL */ `
 
     sendContactMessage(input: ContactInput!): ContactMessage!
     markMessageRead(id: ID!): ContactMessage!
-    deleteMessage(id: ID!): Boolean! # <-- sirf YE NAYI LINE add hui hai
+    deleteMessage(id: ID!): Boolean!
   }
 `;

@@ -1,12 +1,100 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth"; // <-- NEW
-import { sendContactNotificationEmail } from "@/lib/mailer"; // <-- NEW
+import { requireAdmin } from "@/lib/auth";
+import { sendContactNotificationEmail } from "@/lib/mailer";
 
-// <-- NEW: Email validation regex
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// <-- NEW: Prisma Date ko clean ISO String me convert karta hai
+interface ProfileInputArgs {
+  fullName: string;
+  headline: string;
+  subHeadline: string;
+  bio: string;
+  avatarUrl?: string | null;
+  resumeUrl?: string | null;
+  location?: string | null;
+  email: string;
+  skills: string[];
+  githubUrl?: string | null;
+  linkedinUrl?: string | null;
+  twitterUrl?: string | null;
+}
+
+interface ExperienceInputArgs {
+  role: string;
+  company: string;
+  location?: string | null;
+  startDate: string;
+  endDate?: string | null;
+  isCurrent?: boolean | null;
+  description: string[];
+  techStack: string[];
+  order?: number | null;
+}
+
+interface ProjectInputArgs {
+  title: string;
+  slug: string;
+  summary: string;
+  imageUrl?: string | null;
+  liveUrl?: string | null;
+  githubUrl?: string | null;
+  techStack: string[];
+  featured?: boolean | null;
+  order?: number | null;
+}
+
+interface EducationInputArgs {
+  degree: string;
+  institution: string;
+  location?: string | null;
+  startYear: string;
+  endYear: string;
+  score?: string | null;
+  order?: number | null;
+}
+
+interface ContactInputArgs {
+  name: string;
+  email: string;
+  subject?: string | null;
+  message: string;
+}
+
+function cleanString(value?: string | null): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+function cleanList(items?: string[] | null): string[] {
+  return (items ?? []).map((item) => item.trim()).filter(Boolean);
+}
+
+function cleanOrder(order?: number | null): number {
+  return typeof order === "number" && !Number.isNaN(order)
+    ? Math.max(0, order)
+    : 0;
+}
+
+function toSlug(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: string }).code === "P2002"
+  );
+}
+
 function serializeMessage(msg: {
   id: string;
   name: string;
@@ -22,26 +110,56 @@ function serializeMessage(msg: {
   };
 }
 
-interface ProjectInputArgs {
-  title: string;
-  slug: string;
-  summary: string;
-  imageUrl?: string | null;
-  liveUrl?: string | null;
-  githubUrl?: string | null;
-  techStack: string[];
-  featured?: boolean | null;
-  order?: number | null;
+function normalizeProfileInput(input: ProfileInputArgs) {
+  const fullName = input.fullName.trim();
+  const headline = input.headline.trim();
+  const subHeadline = input.subHeadline.trim();
+  const bio = input.bio.trim();
+  const email = input.email.trim();
+
+  if (!fullName || !headline || !subHeadline || !bio || !email) {
+    throw new Error(
+      "Full name, headline, sub-headline, bio, and email are required"
+    );
+  }
+
+  return {
+    fullName,
+    headline,
+    subHeadline,
+    bio,
+    avatarUrl: cleanString(input.avatarUrl),
+    resumeUrl: cleanString(input.resumeUrl),
+    location: cleanString(input.location),
+    email,
+    skills: cleanList(input.skills),
+    githubUrl: cleanString(input.githubUrl),
+    linkedinUrl: cleanString(input.linkedinUrl),
+    twitterUrl: cleanString(input.twitterUrl),
+  };
 }
 
-function toSlug(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+function normalizeExperienceInput(input: ExperienceInputArgs) {
+  const role = input.role.trim();
+  const company = input.company.trim();
+  const startDate = input.startDate.trim();
+  const isCurrent = Boolean(input.isCurrent);
+
+  if (!role || !company || !startDate) {
+    throw new Error("Role, company, and start date are required");
+  }
+
+  return {
+    role,
+    company,
+    location: cleanString(input.location),
+    startDate,
+    endDate: isCurrent ? null : cleanString(input.endDate),
+    isCurrent,
+    description: cleanList(input.description),
+    techStack: cleanList(input.techStack),
+    order: cleanOrder(input.order),
+  };
 }
 
 function normalizeProjectInput(input: ProjectInputArgs) {
@@ -57,23 +175,13 @@ function normalizeProjectInput(input: ProjectInputArgs) {
     title,
     slug,
     summary,
-    imageUrl: input.imageUrl?.trim() || null,
-    liveUrl: input.liveUrl?.trim() || null,
-    githubUrl: input.githubUrl?.trim() || null,
-    techStack: input.techStack.map((t) => t.trim()).filter(Boolean),
+    imageUrl: cleanString(input.imageUrl),
+    liveUrl: cleanString(input.liveUrl),
+    githubUrl: cleanString(input.githubUrl),
+    techStack: cleanList(input.techStack),
     featured: Boolean(input.featured),
-    order: typeof input.order === "number" ? input.order : 0,
+    order: cleanOrder(input.order),
   };
-}
-
-interface EducationInputArgs {
-  degree: string;
-  institution: string;
-  location?: string | null;
-  startYear: string;
-  endYear: string;
-  score?: string | null;
-  order?: number | null;
 }
 
 function normalizeEducationInput(input: EducationInputArgs) {
@@ -91,25 +199,27 @@ function normalizeEducationInput(input: EducationInputArgs) {
   return {
     degree,
     institution,
-    location: input.location?.trim() || null,
+    location: cleanString(input.location),
     startYear,
     endYear,
-    score: input.score?.trim() || null,
-    order: typeof input.order === "number" ? Math.max(0, input.order) : 0,
+    score: cleanString(input.score),
+    order: cleanOrder(input.order),
   };
 }
 
 export const resolvers = {
   Query: {
     profile: async () => prisma.profile.findFirst(),
+
     experiences: async () =>
       prisma.experience.findMany({ orderBy: { order: "asc" } }),
+
     projects: async () =>
       prisma.project.findMany({ orderBy: { order: "asc" } }),
+
     educations: async () =>
       prisma.education.findMany({ orderBy: { order: "asc" } }),
 
-    // <-- UPDATED: Sirf logged-in admin hi messages padh sakta hai
     messages: async () => {
       await requireAdmin();
       const rows = await prisma.contactMessage.findMany({
@@ -120,50 +230,45 @@ export const resolvers = {
   },
 
   Mutation: {
-    upsertProfile: async (_: unknown, { input }: { input: any }) => {
+    upsertProfile: async (
+      _: unknown,
+      { input }: { input: ProfileInputArgs }
+    ) => {
       await requireAdmin();
+      const data = normalizeProfileInput(input);
+
+      console.log("[upsertProfile] incoming:", {
+        avatarUrl: data.avatarUrl,
+        resumeUrl: data.resumeUrl,
+      });
+
       const existing = await prisma.profile.findFirst();
       const result = existing
-        ? await prisma.profile.update({ where: { id: existing.id }, data: input })
-        : await prisma.profile.create({ data: input });
+        ? await prisma.profile.update({
+            where: { id: existing.id },
+            data,
+          })
+        : await prisma.profile.create({ data });
+
+      console.log("[upsertProfile] saved:", {
+        id: result.id,
+        avatarUrl: result.avatarUrl,
+        resumeUrl: result.resumeUrl,
+      });
 
       revalidatePath("/");
+      revalidatePath("/admin");
+      revalidatePath("/admin/profile");
       return result;
     },
 
     createExperience: async (
       _: unknown,
-      {
-        input,
-      }: {
-        input: {
-          role: string;
-          company: string;
-          location?: string | null;
-          startDate: string;
-          endDate?: string | null;
-          isCurrent?: boolean | null;
-          description: string[];
-          techStack: string[];
-          order?: number | null;
-        };
-      }
+      { input }: { input: ExperienceInputArgs }
     ) => {
       await requireAdmin();
-      const isCurrent = Boolean(input.isCurrent);
-      const result = await prisma.experience.create({
-        data: {
-          role: input.role.trim(),
-          company: input.company.trim(),
-          location: input.location?.trim() || null,
-          startDate: input.startDate.trim(),
-          endDate: isCurrent ? null : input.endDate?.trim() || null,
-          isCurrent,
-          description: input.description.map((d) => d.trim()).filter(Boolean),
-          techStack: input.techStack.map((t) => t.trim()).filter(Boolean),
-          order: typeof input.order === "number" ? input.order : 0,
-        },
-      });
+      const data = normalizeExperienceInput(input);
+      const result = await prisma.experience.create({ data });
 
       revalidatePath("/");
       revalidatePath("/admin");
@@ -173,39 +278,13 @@ export const resolvers = {
 
     updateExperience: async (
       _: unknown,
-      {
-        id,
-        input,
-      }: {
-        id: string;
-        input: {
-          role: string;
-          company: string;
-          location?: string | null;
-          startDate: string;
-          endDate?: string | null;
-          isCurrent?: boolean | null;
-          description: string[];
-          techStack: string[];
-          order?: number | null;
-        };
-      }
+      { id, input }: { id: string; input: ExperienceInputArgs }
     ) => {
       await requireAdmin();
-      const isCurrent = Boolean(input.isCurrent);
+      const data = normalizeExperienceInput(input);
       const result = await prisma.experience.update({
         where: { id },
-        data: {
-          role: input.role.trim(),
-          company: input.company.trim(),
-          location: input.location?.trim() || null,
-          startDate: input.startDate.trim(),
-          endDate: isCurrent ? null : input.endDate?.trim() || null,
-          isCurrent,
-          description: input.description.map((d) => d.trim()).filter(Boolean),
-          techStack: input.techStack.map((t) => t.trim()).filter(Boolean),
-          order: typeof input.order === "number" ? input.order : 0,
-        },
+        data,
       });
 
       revalidatePath("/");
@@ -217,6 +296,7 @@ export const resolvers = {
     deleteExperience: async (_: unknown, { id }: { id: string }) => {
       await requireAdmin();
       await prisma.experience.delete({ where: { id } });
+
       revalidatePath("/");
       revalidatePath("/admin");
       revalidatePath("/admin/experience");
@@ -237,7 +317,7 @@ export const resolvers = {
         revalidatePath("/admin/projects");
         return result;
       } catch (err: unknown) {
-        if ((err as { code?: string })?.code === "P2002") {
+        if (isUniqueConstraintError(err)) {
           throw new Error(
             "Ye slug pehle se exist karta hai. Koi alag slug use karo."
           );
@@ -263,7 +343,7 @@ export const resolvers = {
         revalidatePath("/admin/projects");
         return result;
       } catch (err: unknown) {
-        if ((err as { code?: string })?.code === "P2002") {
+        if (isUniqueConstraintError(err)) {
           throw new Error(
             "Ye slug kisi aur project me use ho raha hai. Alag slug choose karo."
           );
@@ -275,6 +355,7 @@ export const resolvers = {
     deleteProject: async (_: unknown, { id }: { id: string }) => {
       await requireAdmin();
       await prisma.project.delete({ where: { id } });
+
       revalidatePath("/");
       revalidatePath("/admin");
       revalidatePath("/admin/projects");
@@ -322,26 +403,15 @@ export const resolvers = {
       return true;
     },
 
-    // <-- UPDATED: Public mutation (visitor contact form se chalega)
     sendContactMessage: async (
       _: unknown,
-      {
-        input,
-      }: {
-        input: {
-          name: string;
-          email: string;
-          subject?: string | null;
-          message: string;
-        };
-      }
+      { input }: { input: ContactInputArgs }
     ) => {
       const name = input.name.trim();
       const email = input.email.trim();
-      const subject = input.subject?.trim() || null;
+      const subject = cleanString(input.subject);
       const message = input.message.trim();
 
-      // 1. Basic validation
       if (!name || !email || !message) {
         throw new Error("Name, email, and message are required");
       }
@@ -352,12 +422,10 @@ export const resolvers = {
         throw new Error("Message is too long (max 3000 characters)");
       }
 
-      // 2. Pehle Neon DB me save karo
       const saved = await prisma.contactMessage.create({
         data: { name, email, subject, message },
       });
 
-      // 3. Ab Gmail pe mail bhejo (fail ho to bhi DB record safe rahega)
       try {
         await sendContactNotificationEmail({
           name,
@@ -370,28 +438,27 @@ export const resolvers = {
         console.error("[mailer] Notification email failed:", err);
       }
 
-      // 4. Admin dashboard & inbox ka count refresh karo
       revalidatePath("/admin");
       revalidatePath("/admin/messages");
       return serializeMessage(saved);
     },
 
-    // <-- UPDATED: Admin guard + date serialize + revalidate
     markMessageRead: async (_: unknown, { id }: { id: string }) => {
       await requireAdmin();
       const updated = await prisma.contactMessage.update({
         where: { id },
         data: { isRead: true },
       });
+
       revalidatePath("/admin");
       revalidatePath("/admin/messages");
       return serializeMessage(updated);
     },
 
-    // <-- NEW: Message delete karne ke liye
     deleteMessage: async (_: unknown, { id }: { id: string }) => {
       await requireAdmin();
       await prisma.contactMessage.delete({ where: { id } });
+
       revalidatePath("/admin");
       revalidatePath("/admin/messages");
       return true;
