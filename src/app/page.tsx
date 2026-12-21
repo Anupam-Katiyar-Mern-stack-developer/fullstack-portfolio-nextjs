@@ -1,9 +1,19 @@
 import { prisma } from "@/lib/prisma";
 import { buildPersonJsonLd, serializeJsonLd } from "@/lib/seo";
-import type { ProfileData } from "@/types/portfolio";
+import type {
+  EducationData,
+  ExperienceData,
+  ProfileData,
+  ProjectData,
+} from "@/types/portfolio";
 import Navbar from "@/components/portfolio/Navbar";
 import HeroSection from "@/components/portfolio/HeroSection";
 import AboutSection from "@/components/portfolio/AboutSection";
+import ExperienceSection from "@/components/portfolio/ExperienceSection";
+import ProjectsSection from "@/components/portfolio/ProjectsSection";
+import EducationSection from "@/components/portfolio/EducationSection";
+import ContactSection from "@/components/portfolio/ContactSection";
+import Footer from "@/components/portfolio/Footer";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +21,7 @@ const FALLBACK_PROFILE: ProfileData = {
   fullName: "Your Name",
   headline: "Full-Stack Developer",
   subHeadline:
-    "Admin Panel (/admin/profile) me apna real bio, photo aur links add karte hi ye page live update ho jayega.",
+    "Admin Panel (/admin/profile) me apna bio, photo aur links add karte hi ye page live update ho jayega.",
   bio: "Building fast, reliable web applications with Next.js, TypeScript, GraphQL, and PostgreSQL.",
   avatarUrl: null,
   resumeUrl: null,
@@ -25,12 +35,19 @@ const FALLBACK_PROFILE: ProfileData = {
 
 export default async function HomePage() {
   let dbProfile = null;
+  let experiences: ExperienceData[] = [];
+  let projects: ProjectData[] = [];
+  let educations: EducationData[] = [];
 
   try {
-    dbProfile = await prisma.profile.findFirst();
-    console.log("HOME avatarUrl:", dbProfile?.avatarUrl);
-  } catch {
-    dbProfile = null;
+    [dbProfile, experiences, projects, educations] = await Promise.all([
+      prisma.profile.findFirst(),
+      prisma.experience.findMany({ orderBy: { order: "asc" } }),
+      prisma.project.findMany({ orderBy: { order: "asc" } }),
+      prisma.education.findMany({ orderBy: { order: "asc" } }),
+    ]);
+  } catch (err) {
+    console.error("[home] Neon DB fetch failed:", err);
   }
 
   const profile: ProfileData = dbProfile ?? FALLBACK_PROFILE;
@@ -50,8 +67,13 @@ export default async function HomePage() {
       <main>
         <HeroSection profile={profile} />
         <AboutSection profile={profile} />
-        {/* Part 2: Experience, Projects, Education, Contact & Footer yahan lagenge */}
+        <ExperienceSection experiences={experiences} />
+        <ProjectsSection projects={projects} />
+        <EducationSection educations={educations} />
+        <ContactSection profile={profile} />
       </main>
+
+      <Footer profile={profile} />
     </div>
   );
 }
