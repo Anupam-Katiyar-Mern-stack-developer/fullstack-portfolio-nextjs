@@ -84,7 +84,7 @@ export default function ContactForm() {
         if (message.length > MAX_MESSAGE_LENGTH) {
             setStatus({
                 type: "error",
-                msg: `Message ${MAX_MESSAGE_LENGTH} characters se chhota hona chahiye.`,
+                msg: `Message ${MAX_MESSAGE_LENGTH} `,
             });
             return;
         }
@@ -102,7 +102,7 @@ export default function ContactForm() {
             setForm(INITIAL_FORM);
             setStatus({
                 type: "success",
-                msg: "nd ho gaya! Main jaldi aapse connect karunga.",
+                msg: "message successfully send i  ccontact you soon ",
             });
         } catch (err: unknown) {
             setStatus({
