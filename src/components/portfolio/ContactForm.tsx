@@ -102,7 +102,7 @@ export default function ContactForm() {
             setForm(INITIAL_FORM);
             setStatus({
                 type: "success",
-                msg: "Message send ho gaya! Main jaldi aapse connect karunga.",
+                msg: "nd ho gaya! Main jaldi aapse connect karunga.",
             });
         } catch (err: unknown) {
             setStatus({
@@ -110,7 +110,7 @@ export default function ContactForm() {
                 msg:
                     err instanceof Error
                         ? err.message
-                        : "Message send nahi hua. Thodi der baad try karo.",
+                        : "dont send message please try again",
             });
         } finally {
             setSending(false);

@@ -27,7 +27,7 @@ export default function ContactSection({ profile }: { profile: ProfileData }) {
                   Available for opportunities
                 </span>
                 <p className="text-sm text-slate-600 leading-relaxed pt-1">
-                  Direct email bhej sakte ho ya bagal wala form fill kar do — message seedha mere inbox aur dashboard me aa jayega.
+                 please direct mail mail is come to my dashboard
                 </p>
               </div>
 
